@@ -1,4 +1,4 @@
-"""Live, consented, temporary self-test. No screen recording or tap; always revoke."""
+"""Live, consented, temporary self-test. Optional --transfer writes a test file. Always revoke."""
 
 from pathlib import Path
 import os, sys, tempfile, subprocess, hashlib, base64, json, secrets
@@ -58,6 +58,12 @@ with sync_playwright() as p:
             assert "403" in str(e)
         else:
             raise AssertionError()
+        try:
+            request(profile, "transfer", device + "-other", id=secrets.token_hex(16), cancel=True)
+        except RuntimeError as e:
+            assert "403" in str(e)
+        else:
+            raise AssertionError("wrong transfer scope")
         print("PASS scope")
         with tempfile.TemporaryDirectory(dir=Path.home() / ".config/iphone-cloud") as d:
             f = Path(d) / "client.json"
@@ -73,6 +79,18 @@ with sync_playwright() as p:
                 )
                 for i, op in enumerate(["list", "status"], 1)
             ]
+            if "--transfer" in sys.argv:
+                cmds.append(
+                    dict(
+                        jsonrpc="2.0",
+                        id=3,
+                        method="tools/call",
+                        params=dict(
+                            name="iphone_upload_file",
+                            arguments=dict(device=device, path="Fleet-scope.txt"),
+                        ),
+                    )
+                )
             output = subprocess.check_output(
                 [sys.executable, "-B", "mcp_server.py", "--profile", str(f)],
                 input="".join(json.dumps(x) + "\n" for x in cmds),
@@ -85,6 +103,9 @@ with sync_playwright() as p:
                     raise RuntimeError(result["content"][0]["text"])
                 values.append(json.loads(result["content"][0]["text"]))
             assert list(values[0]) == [device] and values[1]["width"] > 0
+            if "--transfer" in sys.argv:
+                assert values[2][0]["ok"] and values[2][0]["state"] == "files"
+                print("PASS scoped MCP transfer", values[2][0]["bytes"])
             print("PASS MCP list/status", values[1]["width"], values[1]["height"])
     finally:
         t.evaluate("id=>api('api/clients',{op:'remove',id})", key)

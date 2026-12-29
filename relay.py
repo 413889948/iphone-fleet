@@ -125,7 +125,7 @@ def create(config):
         if (
             op != "run"
             or not isinstance(body.get("box"), str)
-            or len(body["box"]) > 6000
+            or len(body["box"]) > 600000
             or not re.fullmatch("[a-f0-9]{32}", str(body.get("id")))
         ):
             raise web.HTTPBadRequest()

@@ -2,6 +2,7 @@
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 const paths = {
+  upload: 'M12 16V3M6.5 8.5L12 3L17.5 8.5M3 14V19Q3 21 5 21H19Q21 21 21 19V14',
   phone: 'M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2ZM10 18H14',
   grid: 'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
   clock: 'M12 3A9 9 0 1 1 11.99 3M12 7V12L16 14',
@@ -89,6 +90,7 @@ function sessionValue(value) {
   }
 }
 function lock() {
+  window.fleetTransfer?.reset();
   sessionValue('');
   endStream();
   socket?.close();
@@ -287,6 +289,7 @@ function rows(items) {
     .join('');
 }
 function render() {
+  window.fleetTransfer?.render();
   const ids = Object.keys(ds),
     online = ids.filter((d) => ds[d].online),
     q = $('#search').value.toLowerCase();

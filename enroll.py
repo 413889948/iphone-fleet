@@ -47,7 +47,7 @@ if __name__ == "__main__":
         req("GET", "module/run?name=" + project)
         print("AScript accepted run")
         sys.exit(0)
-    source = Path("wire.py").read_text()
+    source = Path("wire.py").read_text() + "\n" + Path("phone_transfer.py").read_text()
     if mode == "tls":
         source += (
             "\ntry:\n post("

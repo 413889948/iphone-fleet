@@ -201,10 +201,13 @@ def perform(op, a):
             "width": w,
             "height": h,
             "locked": bool(system.is_locked()),
+            "transfer": 1,
             "version": system.get_ios_version(),
         }
     if system.is_locked():
         raise RuntimeError("device locked")
+    if op == "transfer":
+        return _transfer(a)
     if op in ("tap", "swipe"):
         geometry = _geometry
         w, h = geometry[1] if geometry and time.monotonic() - geometry[0] < 0.55 else screen.size()
@@ -308,7 +311,7 @@ async def stream(c, recent):
         close_timeout=2,
         ping_interval=9,
         ping_timeout=10,
-        max_size=12000,
+        max_size=640000,
     ) as ws:
         while True:
             job = json.loads(await ws.recv())
@@ -336,4 +339,5 @@ def loop(c):
             delay = min(15, delay * 2)
 
 
+threading.Thread(target=_sweep_files,daemon=True).start()
 loop(DEVICE)

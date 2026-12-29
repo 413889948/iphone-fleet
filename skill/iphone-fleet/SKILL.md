@@ -1,6 +1,6 @@
 ---
 name: iphone-fleet
-description: 通过已授权的 Fleet 本地 stdio MCP 查看或操作指定 iPhone，连接新的 Codex 客户端、排查授权与设备离线。用于实际手机云控，不用于模拟器。
+description: 通过已授权的 Fleet 本地 stdio MCP 查看或操作指定 iPhone、批量传输图片视频和文件、写入剪贴板，连接新的 Codex 客户端、排查授权与设备离线。用于实际手机云控，不用于模拟器。
 ---
 
 # Fleet 手机控制
@@ -11,3 +11,10 @@ description: 通过已授权的 Fleet 本地 stdio MCP 查看或操作指定 iPh
 4. 仅执行机主授权的动作。口令、验证码、信任、支付由本人完成。发送消息、购买、删除及安全设置变更需有明确授权。保持原网络和 VPN。锁屏交机主解锁。重启后检查 AScript 的激活和对应设备工程，不修改已有手机配对。
 5. MCP 经 HTTPS 云端转发至 AScript，设备不依赖蓝牙。网页「自动」优先已连接的原生投屏，否则使用 AScript。截图模式松手按起终点滑动。只有附近 Mac 和已校准的蓝牙输入连接可用时才用原生拖动。网页的 AI 分配计划另需管理机 Codex worker 和机主确认。普通 MCP 不依赖该进程。
 6. 401 先检查授权和设备 ID，403 检查跨设备请求，409 查占用或未知回执，勿盲目重试。机主可在「接入 AI」撤销客户端。停用时同时移除对应 MCP 配置和本地授权文件。
+
+## 文件传输
+
+1. 核对机主指定的手机、文件、文字和去向。先 `iphone_list`，逐机 `iphone_status(device)`，确认未锁屏且 `transfer: 1`。不自动全选、不打包目录、不发送凭据。使用单设备授权时只能发给该设备。网页可在「文件传输」多选、拖入文件、选择是否存相册、填写文字并确认。
+2. 图片、视频分别用 `iphone_upload_image(device,path)`、`iphone_upload_video(device,path)`，仅首次由机主允许 AScript 添加照片，无需读取相册。`iphone_upload_file(device,path)` 存至 AScript 的 Documents/Fleet。用 `iphone_set_clipboard(device,text)` 会覆盖剪贴板，不自动粘贴，不读出旧内容。普通输入框直接打字仍用 `iphone_keys`。
+3. 批量用 `iphone_transfer(devices,items)`，每台收到同一份有序列表。示例项为 `{"kind":"image","value":"cover.png"}`，kind 可用 image、video、file、text，text 的 value 是文字。最多 16 台、32 项，单文件 1 字节至 256 MiB，最多一段 256 KiB 的 UTF-8 文字。按设备及项目检查 ok 和 photos、files、clipboard 回执。超时先查手机，只重试明确失败的项目。停止后续传输无法撤销已写入的内容。
+4. MCP 只从专用目录 `~/FleetUpload` 或进程环境变量 `FLEET_UPLOAD_DIR` 下读取机主选定的普通文件，优先用相对路径。不要扩大到整个主目录。路径不可用时核对目录、文件大小、隐藏文件和链接。仅有旧工具时更新本地源码并重启 MCP，新开会话。手机缺少 transfer 能力时请管理机按 docs/operations.md 升级对应工程。

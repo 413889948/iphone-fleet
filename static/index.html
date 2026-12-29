@@ -7,6 +7,7 @@
     <title>Fleet · iPhone 云控台</title>
     <link rel="icon" href="./brand.svg" />
     <link rel="stylesheet" href="./app.css" />
+    <link rel="stylesheet" href="./transfer.css" />
   </head>
   <body data-public="%%PUBLIC%%">
     <section id="login" hidden>
@@ -29,6 +30,7 @@
       <nav>
         <button data-page="main" class="on"><i data-i="phone"></i>设备控制</button
         ><button data-page="wall"><i data-i="grid"></i>多屏监看</button
+        ><button data-page="transfer"><i data-i="upload"></i>文件传输</button
         ><button data-page="log"><i data-i="clock"></i>任务记录</button>
       </nav>
       <div class="top">
@@ -145,6 +147,55 @@
         <p>按需刷新画面，点击设备进入控制页。</p>
         <div id="wallGrid"></div>
       </section>
+      <section id="transfer" class="page" hidden>
+        <div class="row">
+          <h1>文件传输</h1>
+          <span id="txCount"></span>
+        </div>
+        <p>图片和视频可直接存入相册，普通文件存入“文件”中的 AScript → Fleet。</p>
+        <div class="txGrid">
+          <div>
+            <div class="row">
+              <h2>接收设备</h2>
+              <button class="link" id="txAll">全选在线</button>
+            </div>
+            <div id="txDevices"></div>
+            <div class="row">
+              <h2>选择内容</h2>
+              <button class="link" id="txClear">清空</button>
+            </div>
+            <input type="file" multiple hidden id="txFiles" />
+            <button id="txDrop">
+              <i data-i="upload"></i><strong>点击选择或拖入多个文件</strong
+              ><span>单个文件最大 256 MiB，最多 32 项</span>
+            </button>
+            <div id="txItems"></div>
+            <label class="txMode"
+              ><input type="checkbox" checked id="txAlbum" />兼容的图片、视频自动存入相册</label
+            >
+            <label for="txText"><b>剪贴板文字</b></label>
+            <textarea
+              id="txText"
+              autocomplete="off"
+              placeholder="可选。输入文字将覆盖目标手机的剪贴板，请勿填写密码或验证码。"
+            ></textarea>
+            <div class="row">
+              <small id="txBytes"></small><button id="txSend" class="primary">开始传输</button>
+            </div>
+          </div>
+          <div>
+            <div class="row">
+              <h2>传输进度</h2>
+              <button class="link" id="txStop" hidden>停止后续传输</button>
+            </div>
+            <div id="txSummary" role="status">等待传输</div>
+            <div id="txResults"></div>
+            <p class="tip">
+              按设备分别校验。保持手机解锁、工程在线和此页面打开。首次保存相册需要机主允许添加照片。
+            </p>
+          </div>
+        </div>
+      </section>
       <section id="log" class="page" hidden>
         <div class="row">
           <h1>任务记录</h1>
@@ -170,5 +221,6 @@
     <script src="./gestures.js"></script>
     <script src="./connect.js"></script>
     <script src="./native.js"></script>
+    <script src="./transfer.js"></script>
   </body>
 </html>

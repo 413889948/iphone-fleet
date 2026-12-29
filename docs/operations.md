@@ -41,6 +41,17 @@ python onboard.py verify "$ID"
 - 停止某台手机的 AScript 可见工程可断开该机。永久移除还需同步管理配置、摘要、密封配置和对应的客户端授权。原生镜像在 iPhone 控制中心单独停止。不要把网页退出视为系统停止投屏。
 - 控制台数据库保存任务摘要及授权记录，保护服务器与备份。设备命令由设备密钥封装，服务器上的面板可在授权后处理明文结果，原生视频也经服务器转发。只使用信任的主机。注意截图和任务内容可能暴露敏感信息。
 
+## 升级文件传输
+
+1. 核对所有设备空闲，备份当前服务、反向代理配置和本机工程记录。更新管理机和 MCP 客户端源码，保留现有站点、密钥及设备身份。按[部署手册](deploy.md)设置 `HOST`。用 `scp relay.py "$HOST:/opt/iphone-cloud/"` 更新中继，确保服务可读，然后执行 `ssh "$HOST" 'systemctl restart iphone-cloud && systemctl is-active iphone-cloud'`。新版允许最大 600000 字符的加密命令。
+2. 从 `fleet-location.conf` 合并精确路径 `/fleet/transfer`，仅此处放宽到 400k，保留私网上游、认证和其他路径的 25k 限制。测试 Nginx 配置后重载。运行 `bash push-panel.sh`，本地也运行面板时同步重启。刷新网页，必要时重新登录。
+3. 每台旧手机回到管理机所在的可信局域网。确认 AScript Agent 已激活，核对 ID、地址及当前工程，保留并停止对应旧工程。用本页的 `enroll.py` 命令依次执行 tls、upload、start，使用本次返回的工程名。无需重新 prepare 或 publish。新工程已包含 `phone_transfer.py`。出现问题时停止新工程，单独恢复原工程。
+4. 重启 MCP 客户端并新开会话，应有 13 个工具。已有 Skill 先对比并合并更新，再按 README 安装。逐机确认 `iphone_status` 返回 `transfer: 1`。先用非敏感的小文件核对保存结果，按需由机主确认添加照片权限。
+
+网页与单设备 MCP 经 HTTPS 面板转发，管理机 MCP 可直接走中继。只在可信服务器部署，避免记录请求体。每块 256 KiB，校验顺序和 SHA-256。大文件耗时受往返延迟和带宽影响。中断后不自动续传，运行中的手机工程每分钟清理超过 10 分钟未更新的临时片段。
+
+遇到 413 先查精确路径及上游代理的请求体限制。`update_agent` 检查手机工程版本，`invalid_source` 检查 MCP 待发目录和文件类型，`photo_permission` 检查仅添加照片权限，`photo_rejected` 检查编码或改存文件。`unconfirmed` 和 `clipboard_unconfirmed` 需要先核实手机结果，避免重复发送。
+
 ## 回归测试
 
 在管理机虚拟环境执行。离线测试使用临时目录，不对真实设备发命令。
@@ -49,6 +60,7 @@ python onboard.py verify "$ID"
 python test_relay.py
 python test_ws.py
 python test_pairing.py
+python test_transfer.py
 ```
 
 已部署环境需要本机 Chrome 与 Python Playwright。指定可写临时目录供浏览器缓存使用。以下测试使用本机已配置的站点，确认是自己的服务器后运行。`test_pair_flow.py` 创建一个短暂的测试授权，检查两条复制文本、设备范围和真机只读状态，最后撤销。使用浏览器剪贴板替身，避免覆盖系统剪贴板。`test_gestures.py` 用本地网页和模拟操作检查轨迹、松手、取消和点按。
@@ -62,6 +74,9 @@ python test_access.py
 python test_refresh.py
 python test_pair_flow.py
 python test_gestures.py
+python test_transfer_web.py
 ```
+
+`test_transfer_web.py` 默认使用本机 17461 面板，模拟两台在线、一台离线及取消。仅在机主明确授权写入后进行真机验收，预先设置 `FLEET_UPLOAD_DIR` 和 `FLEET_DEVICE`。`test_transfer_web.py --live` 会发送该目录的 `Fleet-web.png`、`Fleet-web.mp4`、`Fleet-web.txt` 并覆盖手机剪贴板。`test_pair_flow.py --transfer` 会用临时授权发送 `Fleet-scope.txt`。手机会保留成功写入的样本。
 
 真实原生验证脚本见[原生手册](native.md)。清理测试会话，不保存包含机主信息的画面。

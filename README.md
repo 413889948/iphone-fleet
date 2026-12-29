@@ -5,6 +5,7 @@
 | 你要做什么 | 从哪里开始 |
 | --- | --- |
 | 已有控制台，给另一台电脑的 AI 接手机 | [复制 MCP 指令](#把手机接给本地-ai) |
+| 给多台手机发送素材、文档或文字 | [文件传输](#文件传输) |
 | 首次部署自己的服务 | [服务器和第一台手机](docs/deploy.md) |
 | 新增手机、重启恢复、升级或撤销 | [运维手册](docs/operations.md) |
 | 在附近的 Mac 上使用原生投屏和蓝牙拖动 | [实验性原生通道](docs/native.md) |
@@ -70,6 +71,36 @@ flowchart LR
 
 多台手机可用「多屏监看」。在「AI 任务分配」中勾选目标，写明每台的任务，例如“phone-01 打开计算器并截图，phone-02 检查设备状态”。确认计划后才运行，停止只影响未派发步骤。依赖画面判断时，用 MCP 逐步观察和操作。
 
+## 文件传输
+
+在网页打开 **文件传输**，勾选已授权的在线手机，拖入多个文件或填写剪贴板文字。核对设备、项目和去向后点 **开始传输**。保持页面打开、手机解锁和 AScript 工程在线。各手机独立显示进度，停止后续传输不会撤销已写入的项目。在途数据仍可能送达。
+
+| 内容 | 手机上的去向 |
+| --- | --- |
+| 图片、视频 | 默认保存到系统相册。首次在手机允许 AScript「仅添加照片」，若出现权限提示，只重发未保存项。无需读取相册 |
+| 普通文件、取消自动存相册的媒体 | AScript 的 `Documents/Fleet`，可在「文件 → 我的 iPhone → AScript → Fleet」查找。同名文件会加前缀 |
+| 文字 | 覆盖系统剪贴板，不会自动粘贴或发送。写后由手机核对，不回传原内容 |
+
+相册支持尝试导入 PNG、JPEG、HEIC、HEIF、GIF、WebP、MP4、MOV、M4V，最终取决于 iOS 解码能力。若被拒绝，可改作普通文件保存。单文件须非空且不超过 256 MiB。每批最多 32 项，其中最多一段 UTF-8 文字，限 256 KiB。不要发送密码、验证码或私钥。
+
+### 通过本地 AI 批量发送
+
+先创建 MCP 所在电脑的 `~/FleetUpload`，只放本次允许发送的普通文件。可在 MCP 进程环境变量 `FLEET_UPLOAD_DIR` 指定其他专用目录。网页选择本地文件不需要这个目录。用 `iphone_list` 和 `iphone_status` 确认授权范围、解锁状态和 `transfer: 1`。下面是管理机调用 `iphone_transfer` 的参数示例。
+
+```json
+{
+  "devices": ["phone-01", "phone-02"],
+  "items": [
+    {"kind": "image", "value": "cover.png"},
+    {"kind": "video", "value": "clip.mp4"},
+    {"kind": "file", "value": "guide.pdf"},
+    {"kind": "text", "value": "今日素材已送达"}
+  ]
+}
+```
+
+同一批内容按顺序送到每台指定手机，MCP 每批最多 16 台，最多 3 台并行。网页授权的单机客户端仅能发给获准的那一台。检查每项回执，`photos`、`files`、`clipboard` 分别表示相册写入、文档落盘、剪贴板核对成功。超时先检查手机，避免重复导入。旧版本见[升级指南](docs/operations.md#升级文件传输)。
+
 ## MCP 工具
 
 | 工具 | 用途和主要参数 |
@@ -82,6 +113,11 @@ flowchart LR
 | `iphone_swipe` | `device, x1, y1, x2, y2, ms`，100–2000 毫秒 |
 | `iphone_keys` | `device, text`，仅在已聚焦的普通输入框中使用 |
 | `iphone_home` | `device`，回到主屏幕 |
+| `iphone_upload_image` | `device, path`，图片存入相册 |
+| `iphone_upload_video` | `device, path`，视频存入相册 |
+| `iphone_upload_file` | `device, path`，原文件存入 AScript 文档目录 |
+| `iphone_set_clipboard` | `device, text`，替换剪贴板 |
+| `iphone_transfer` | `devices, items`，多机批量传输，逐项返回结果 |
 
 用截图的物理像素定位。跨页面先重新读屏，超时先核对结果。口令、验证码、系统信任由机主处理。截图可能进入所选 AI 的上下文，请在授权前评估隐私。禁止把手机开发端口 9096 或管理机回环端口直接映射到公网。
 

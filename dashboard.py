@@ -170,6 +170,7 @@ async def check(r, handler):
     if (
         r.method == "POST"
         and r.path not in ("/claim", "/finish", "/connect")
+        and not (auth.PUBLIC and r.path == "/transfer" and "Origin" not in r.headers)
         and not r.path.startswith("/publish/")
     ):
         if (
@@ -181,6 +182,10 @@ async def check(r, handler):
     if auth.PUBLIC and r.path.startswith("/api/") and not auth.logged(r):
         raise web.HTTPUnauthorized()
     try:
+        if r.path == "/transfer":
+            if r.content_type != "application/json" or r.headers.get("Content-Encoding"):
+                raise web.HTTPBadRequest()
+            r = r.clone(client_max_size=400 * 1024)
         res = await handler(r)
     except web.HTTPException:
         raise
@@ -214,6 +219,8 @@ async def page(r):
         "index.html",
         "app.js",
         "gestures.js",
+        "transfer.js",
+        "transfer.css",
         "connect.js",
         "native.js",
         "app.css",

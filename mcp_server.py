@@ -62,12 +62,65 @@ add(
 )
 
 
+from transfer_client import batch, KINDS
+
+UPLOAD = {"iphone_upload_" + k: k for k in ("image", "video", "file")}
+for name, kind in UPLOAD.items():
+    add(
+        name[7:],
+        "Send one user-selected "
+        + kind
+        + " from ~/FleetUpload or FLEET_UPLOAD_DIR. Photos for image/video, Files for file. Check result before repeating.",
+        dict(path=dict(type="string", minLength=1)),
+    )
+add(
+    "set_clipboard",
+    "Replace the target clipboard with user-authorized ordinary text. Never send secrets.",
+    dict(text=dict(type="string", minLength=1, maxLength=262144)),
+)
+tools.append(
+    dict(
+        name="iphone_transfer",
+        description="Deliver the same explicit items to each selected device. value is a path under FleetUpload for media/files, or plain text for clipboard. Only one clipboard item. No secrets or automatic retries.",
+        inputSchema=obj(
+            dict(
+                devices=dict(type="array", items=device, minItems=1, maxItems=16, uniqueItems=True),
+                items=dict(
+                    type="array",
+                    minItems=1,
+                    maxItems=32,
+                    items=obj(
+                        dict(
+                            kind=dict(type="string", enum=list(KINDS)),
+                            value=dict(type="string", minLength=1),
+                        )
+                    ),
+                ),
+            )
+        ),
+    )
+)
+
+
 def call(params):
     name = params["name"]
     tool = next(t for t in tools if t["name"] == name)
     args = params.get("arguments", {})
     if set(args) != set(tool["inputSchema"]["required"]):
         raise ValueError("invalid arguments")
+    if name == "iphone_transfer" or name in UPLOAD or name == "iphone_set_clipboard":
+        if name != "iphone_transfer":
+            args = dict(
+                devices=[args["device"]],
+                items=[
+                    dict(kind=UPLOAD.get(name, "text"), value=args.get("path", args.get("text")))
+                ],
+            )
+        rows = batch(command, **args)
+        return dict(
+            isError=not all(r["ok"] for r in rows),
+            content=[dict(type="text", text=json.dumps(rows, ensure_ascii=False))],
+        )
     value = command(name[7:], **args)
     if name == "iphone_screen":
         return dict(
@@ -88,7 +141,7 @@ def handle(req):
         return dict(
             protocolVersion=version,
             capabilities=dict(tools={}),
-            serverInfo=dict(name="iphone-cloud", version="1.0.0"),
+            serverInfo=dict(name="iphone-cloud", version="1.1.0"),
         )
     if method == "ping":
         return {}

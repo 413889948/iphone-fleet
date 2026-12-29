@@ -17,7 +17,7 @@ mkdir -p "$HOME/.config/iphone-cloud"
 cp site.example.json site.json
 ```
 
-编辑被 Git 忽略的 `site.json`。把 `repository` 换成项目的公开 GitHub HTTPS 地址，去掉末尾的 `.git`，用于网页复制接入指令。可选的 `native_device` 默认为空，按需在管理机和面板配置相同的目标设备 ID。`ip` 为服务器 IPv4，`cert_host` 为 443 默认公有证书的验证名称。`bind` 为服务器上面板的监听地址。同机 Nginx 用 `127.0.0.1`。若使用容器代理，使用只允许代理访问的服务器私网地址，并相应修改 `fleet-location.conf` 的两个上游地址。面板公网 TLS 证书必须受手机和客户端信任且覆盖该 **IP**，仅有域名证书无法通过目前的 WSS 校验。
+编辑被 Git 忽略的 `site.json`。把 `repository` 换成项目的公开 GitHub HTTPS 地址，去掉末尾的 `.git`，用于网页复制接入指令。可选的 `native_device` 默认为空，按需在管理机和面板配置相同的目标设备 ID。`ip` 为服务器 IPv4，`cert_host` 为 443 默认公有证书的验证名称。`bind` 为服务器上面板的监听地址。同机 Nginx 用 `127.0.0.1`。若使用容器代理，使用只允许代理访问的服务器私网地址，并相应修改 `fleet-location.conf` 的所有上游地址。面板公网 TLS 证书必须受手机和客户端信任且覆盖该 **IP**，仅有域名证书无法通过目前的 WSS 校验。
 
 以下命令继续在 Mac 的仓库根运行，假设已有经核对主机指纹的 SSH 管理通道，脚本默认使用 root 和非交互 SSH。可按权限策略调整为部署账号。不得复制私钥到仓库。
 
@@ -74,6 +74,8 @@ python client.py
 - 公网只需控制面的 TCP 18868、443 和已有受限 SSH 管理入口。WebRTC 另需 TCP/UDP 8189。原生 WSS 复用 18868。
 - `/fleet/` 代理时要去除前缀，保留原始 Host（含端口）和 WebSocket Upgrade。`/v1/` 通过独立虚拟主机代理给回环 19096。禁止将 17461、19096、8889、9997 或手机 9096 暴露到公网。
 - 用本机私密文件 `~/.config/iphone-cloud/访问密钥.txt` 在浏览器登录。首次可看见离线设备。`python client.py` 只检查管理机到中继，最终以真机状态和画面验收。
+
+文件传输复用上述端口。确认只有 `/fleet/transfer` 使用 400k 的请求体上限，且外层代理允许该大小。手机端由 upload 自动打包。已有站点请看[升级文件传输](operations.md#升级文件传输)。
 
 ## 4. 激活 AScript 并接入第一台 iPhone
 

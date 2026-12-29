@@ -41,6 +41,32 @@ def register(app, db, locks, jobs):
         )
         return web.json_response({"clients": rows})
 
+    async def deliver(cfg, dev, a):
+        if a.get("op") != "transfer" or dev not in cfg["devices"] or a.get("device") != dev:
+            raise web.HTTPForbidden()
+        packet = a["args"]
+        fields = {"id", "kind", "name", "size", "offset", "data", "digest"}
+        if not isinstance(packet, dict) or set(packet) not in (fields, {"id", "cancel"}):
+            raise ValueError()
+        if dev in jobs:
+            raise RuntimeError("设备正忙")
+        async with locks[dev]:
+            if dev in jobs:
+                raise RuntimeError("设备正忙")
+            try:
+                result = await asyncio.to_thread(scoped_command, cfg, "transfer", dev, **packet)
+            except Exception:
+                raise RuntimeError("传输未确认，请检查手机、工程版本和剩余空间") from None
+        return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+    async def transfer(r):
+        if auth.PUBLIC and "Origin" not in r.headers:
+            return await rpc(r)
+        if auth.PUBLIC and not auth.logged(r):
+            raise web.HTTPUnauthorized()
+        a = await r.json()
+        return await deliver(auth.config(), a["device"], a)
+
     async def rpc(r):
         if not auth.PUBLIC:
             raise web.HTTPNotFound()
@@ -52,6 +78,8 @@ def register(app, db, locks, jobs):
         a = await r.json()
         op = a["op"]
         now = int(time.time())
+        if r.path == "/transfer" and op != "transfer":
+            raise web.HTTPForbidden()
         if op == "connect" and key in pending:
             dev, deadline = pending.pop(key)
             if deadline <= now or not auth.active:
@@ -70,6 +98,8 @@ def register(app, db, locks, jobs):
         if op == "connect":
             return web.json_response({"device": dev, "expires": row["expires"]})
         cfg = json.loads(cipher.decrypt(row["box"]))
+        if op == "transfer" and r.path == "/transfer":
+            return await deliver(cfg, dev, a)
         if op not in ("list", "status", "screen", "home", "keys", "launch", "tap", "swipe"):
             raise web.HTTPForbidden()
         if op != "list" and a["device"] != dev:
@@ -90,3 +120,4 @@ def register(app, db, locks, jobs):
 
     app.router.add_post("/api/clients", manage)
     app.router.add_post("/connect", rpc)
+    app.router.add_post("/transfer", transfer)

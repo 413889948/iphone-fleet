@@ -14,7 +14,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def request(profile, op, device="", **args):
     req = urllib.request.Request(
-        profile["url"] + "connect",
+        profile["url"] + ("transfer" if op == "transfer" else "connect"),
         json.dumps(dict(op=op, device=device, args=args)).encode(),
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + profile["token"]},
     )
