@@ -60,3 +60,9 @@
 !/transfer_client.py
 !/test_transfer.py
 !/test_transfer_web.py
+!/fleet_usb.py
+!/test_fleet_usb.py
+!/mac/
+!/mac/FleetUSB.swift
+!/mac/Icon.swift
+!/mac/build.sh

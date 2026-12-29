@@ -18,3 +18,7 @@ description: 通过已授权的 Fleet 本地 stdio MCP 查看或操作指定 iPh
 2. 图片、视频分别用 `iphone_upload_image(device,path)`、`iphone_upload_video(device,path)`，仅首次由机主允许 AScript 添加照片，无需读取相册。`iphone_upload_file(device,path)` 存至 AScript 的 Documents/Fleet。用 `iphone_set_clipboard(device,text)` 会覆盖剪贴板，不自动粘贴，不读出旧内容。普通输入框直接打字仍用 `iphone_keys`。
 3. 批量用 `iphone_transfer(devices,items)`，每台收到同一份有序列表。示例项为 `{"kind":"image","value":"cover.png"}`，kind 可用 image、video、file、text，text 的 value 是文字。最多 16 台、32 项，单文件 1 字节至 256 MiB，最多一段 256 KiB 的 UTF-8 文字。按设备及项目检查 ok 和 photos、files、clipboard 回执。超时先查手机，只重试明确失败的项目。停止后续传输无法撤销已写入的内容。
 4. MCP 只从专用目录 `~/FleetUpload` 或进程环境变量 `FLEET_UPLOAD_DIR` 下读取机主选定的普通文件，优先用相对路径。不要扩大到整个主目录。路径不可用时核对目录、文件大小、隐藏文件和链接。仅有旧工具时更新本地源码并重启 MCP，新开会话。手机缺少 transfer 能力时请管理机按 docs/operations.md 升级对应工程。
+
+## 管理 Mac 上的 USB 恢复
+
+只有已部署 Fleet USB、已完成独立登记且已授权的管理机才使用此流程。普通 MCP 客户端无权激活或重绑设备。iOS 16.7.x 手机重启后，在管理 Mac 打开 Fleet USB，插线并解锁已登记设备。机主确认系统提示。工具会并行检查所有已插入的登记设备，仅授权一台时先隔离目标或退出窗口运行该机的 `python -B fleet_usb.py once 设备ID`。看到真机回执后再用 MCP 核对状态。不能停止无关工程、关闭 VPN 或替机主输入密码。登记和撤销见仓库 docs/mac-usb.md。
