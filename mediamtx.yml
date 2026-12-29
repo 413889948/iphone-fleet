@@ -1,0 +1,26 @@
+logLevel: warn
+authInternalUsers:
+- user: any
+  ips: [127.0.0.1]
+  permissions:
+  - action: publish
+  - action: read
+  - action: api
+api: true
+apiAddress: 127.0.0.1:9997
+rtsp: false
+rtmp: false
+hls: false
+srt: false
+moq: false
+webrtcAddress: 127.0.0.1:8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: false
+webrtcAdditionalHosts: [192.0.2.10]
+pathDefaults:
+  record: false
+  overridePublisher: false
+  maxReaders: 4
+paths:
+  "~^fleet_[a-f0-9]{32}$": {}

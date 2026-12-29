@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="panel" content="%%NONCE%%" />
+    <title>Fleet · iPhone 云控台</title>
+    <link rel="icon" href="./brand.svg" />
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body data-public="%%PUBLIC%%">
+    <section id="login" hidden>
+      <form id="signin">
+        <img src="./brand.svg" width="49" alt="" />
+        <h1>Fleet 云控台</h1>
+        <p>输入访问密钥，连接你的 iPhone。</p>
+        <input
+          type="password"
+          autocomplete="current-password"
+          id="password"
+          placeholder="访问密钥"
+          required
+        /><button class="primary">解锁控制台</button>
+        <p id="reason"></p>
+      </form>
+    </section>
+    <header>
+      <div class="brand"><img src="./brand.svg" alt="" /><b>Fleet</b><span>云控台</span></div>
+      <nav>
+        <button data-page="main" class="on"><i data-i="phone"></i>设备控制</button
+        ><button data-page="wall"><i data-i="grid"></i>多屏监看</button
+        ><button data-page="log"><i data-i="clock"></i>任务记录</button>
+      </nav>
+      <div class="top">
+        <span id="connection">连接中</span><button id="connectAI">接入 AI</button
+        ><button class="square" hidden id="logout" title="退出登录"><i data-i="exit"></i></button
+        ><button class="square" id="guide" aria-label="操作指南"><i data-i="help"></i></button>
+      </div>
+    </header>
+    <div id="error" hidden></div>
+    <main>
+      <aside>
+        <div class="row">
+          <h2>设备列表</h2>
+          <button id="sync" class="square" title="刷新列表"><i data-i="sync"></i></button>
+        </div>
+        <div class="search">
+          <i data-i="search"></i
+          ><input type="search" placeholder="搜索设备" aria-label="搜索设备" id="search" />
+        </div>
+        <div class="row counter"><button id="filter">全部设备</button><span id="count"></span></div>
+        <div id="devices"></div>
+        <div class="asidefoot">
+          <button id="add" class="outline"><i data-i="plus"></i>接入新设备</button>
+        </div>
+      </aside>
+      <section id="main">
+        <div class="stage">
+          <div class="row title">
+            <div>
+              <h2 id="selected">等待连接</h2>
+              <span id="state" class="dim"></span>
+            </div>
+            <div>
+              <button id="pause" class="small"><i data-i="pause"></i>暂停画面</button
+              ><button id="refresh" class="square" title="刷新画面"><i data-i="sync"></i></button
+              ><button class="square" id="big" title="放大画面"><i data-i="expand"></i></button>
+            </div>
+          </div>
+          <div id="canvas">
+            <div id="streambar" hidden>
+              <select aria-label="画面来源" id="source">
+                <option value="still">截图</option>
+                <option value="bridge">WebRTC · AScript 转码</option>
+                <option value="whip">WebRTC · VDO.Ninja</option></select
+              ><button class="link" id="whip" title="配置 VDO.Ninja 推流">推流设置</button>
+            </div>
+            <div id="phone">
+              <img id="live" alt="手机画面" draggable="false" hidden /><canvas id="lan" hidden></canvas
+              ><video id="rtc" hidden playsinline autoplay muted disablepictureinpicture></video>
+              <div id="wait">正在连接</div>
+              <svg id="trail" aria-hidden="true"><polyline /></svg><span id="touch"></span>
+            </div>
+          </div>
+          <div class="row line"><span id="age"></span><span id="size"></span></div>
+        </div>
+        <div class="tools">
+          <section class="block">
+            <div class="row">
+              <h2><i data-i="cursor"></i>手动控制</h2>
+              <button id="check" class="link">检查状态</button>
+            </div>
+            <div class="controls">
+              <button id="home"><i data-i="home"></i>主屏幕</button
+              ><button id="up"><i data-i="up"></i>向上滑</button
+              ><button id="down"><i data-i="down"></i>向下滑</button>
+            </div>
+            <div class="inline">
+              <select id="apps" aria-label="选择应用">
+                <option value="com.apple.calculator">计算器</option>
+                <option value="com.apple.mobilesafari">Safari</option>
+                <option value="com.apple.Preferences">设置</option>
+                <option value="com.apple.mobiletimer">时钟</option>
+                <option value="custom">其他 App…</option></select
+              ><button id="launch" class="outline">打开应用</button>
+            </div>
+            <input id="bundle" hidden placeholder="输入应用 Bundle ID" />
+            <div class="inline">
+              <input
+                id="typing"
+                placeholder="输入到手机当前文本框"
+                maxlength="300"
+                autocomplete="off"
+              /><button class="outline" id="send" aria-label="发送文字"><i data-i="send"></i></button>
+            </div>
+            <div class="tip">点击画面模拟轻触，拖动画面模拟滑动。</div>
+          </section>
+          <section class="block ai">
+            <div class="row">
+              <h2><i data-i="stars"></i>AI 任务分配</h2>
+              <b class="tag">Codex</b>
+            </div>
+            <div class="row cap">
+              <span>目标设备</span><button class="link" id="all">全选在线</button>
+            </div>
+            <div id="targets"></div>
+            <textarea
+              id="prompt"
+              rows="4"
+              maxlength="900"
+              placeholder="告诉 AI 每台手机要做什么…"
+            ></textarea>
+            <div class="examples"><button>打开计算器并截图</button><button>检查设备状态</button></div>
+            <button id="plan" class="primary"><i data-i="stars"></i>生成分配计划</button>
+            <div class="tip">确认各台手机的操作步骤后才会执行。</div>
+          </section>
+          <div id="current"></div>
+        </div>
+      </section>
+      <section id="wall" class="page" hidden>
+        <div class="row">
+          <h1>多屏监看</h1>
+          <button class="outline" id="wallPause">暂停全部</button>
+        </div>
+        <p>按需刷新画面，点击设备进入控制页。</p>
+        <div id="wallGrid"></div>
+      </section>
+      <section id="log" class="page" hidden>
+        <div class="row">
+          <h1>任务记录</h1>
+          <select id="logfilter" aria-label="筛选任务">
+            <option>全部任务</option>
+            <option>AI</option>
+            <option>手动</option>
+          </select>
+        </div>
+        <p>最近 80 条记录 · <span id="where">保存在当前管理台</span></p>
+        <div id="history"></div>
+      </section>
+    </main>
+    <dialog>
+      <div class="row">
+        <h2 id="dlgtitle"></h2>
+        <button id="close" class="square" aria-label="关闭"><i data-i="close"></i></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script src="./app.js"></script>
+    <script src="./gestures.js"></script>
+    <script src="./connect.js"></script>
+    <script src="./native.js"></script>
+  </body>
+</html>

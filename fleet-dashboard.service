@@ -1,0 +1,27 @@
+[Unit]
+Description=Fleet authenticated iPhone control panel
+After=docker.service iphone-cloud.service
+Wants=docker.service iphone-cloud.service
+[Service]
+DynamicUser=yes
+StateDirectory=fleet-dashboard
+WorkingDirectory=/opt/iphone-cloud/dashboard
+Environment=FLEET_PUBLIC=1
+LoadCredential=vault:/opt/iphone-cloud/dashboard/vault
+LoadCredential=worker.digest:/opt/iphone-cloud/dashboard/worker.digest
+ExecStart=/opt/iphone-cloud/venv/bin/python -EB /opt/iphone-cloud/dashboard/dashboard.py
+Restart=always
+RestartSec=5
+MemoryMax=420M
+CPUQuota=100%
+TasksMax=84
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

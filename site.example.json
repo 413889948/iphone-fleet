@@ -1,0 +1,7 @@
+{
+  "ip": "192.0.2.10",
+  "cert_host": "192.0.2.10",
+  "bind": "127.0.0.1",
+  "repository": "https://github.com/OWNER/iphone-fleet",
+  "native_device": ""
+}

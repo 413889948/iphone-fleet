@@ -1,0 +1,25 @@
+[Unit]
+Description=iPhone Cloud encrypted relay
+After=network.target
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/iphone-cloud
+LoadCredential=relay.json:/opt/iphone-cloud/relay.json
+ExecStart=/opt/iphone-cloud/venv/bin/python -IB /opt/iphone-cloud/relay.py ${CREDENTIALS_DIRECTORY}/relay.json
+Restart=on-failure
+RestartSec=3
+MemoryMax=192M
+CPUQuota=40%
+TasksMax=32
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target
