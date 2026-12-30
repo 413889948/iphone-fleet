@@ -60,9 +60,9 @@ class AddressTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(join, "ROOT", Path(folder)), \
                 patch.object(join, "BASE", Path(folder)), patch.object(join, "https", reply), \
                 patch.object(join.usb, "devices", return_value={"fake": AsyncMock()}), \
-                patch.object(join.usb, "wait_for_unlock", return_value=AsyncMock()), \
+                patch.object(join, "selected_connection", AsyncMock(return_value=AsyncMock())), \
                 patch.object(join.usb, "identify", return_value=("iPhone", "16.7")), \
-                patch.object(join.usb, "start", AsyncMock()), patch.object(join, "activate", return_value={}), \
+                patch.object(join.usb, "start", AsyncMock()), patch.object(join, "activate", return_value={"runtime":{"is_script_running":False}}), \
                 patch.object(join.usb, "running", return_value=False), patch.object(join, "upload") as upload:
             (Path(folder) / "template.txt").write_text("# DEVICE_CONFIG")
             a, b = run(first)["handle"], run(second)["handle"]
@@ -74,6 +74,10 @@ class AddressTests(unittest.TestCase):
                     run(first, "join", selected=[a], code="A" * 24)
                 self.assertEqual(incompatible.call_count, 1)
                 self.assertEqual(incompatible.call_args.args[4], {"op":"info"})
+            with patch.object(join, "activate", return_value={"runtime":{"is_script_running":True}}):
+                run(first, "join", selected=[a], code="A"*24)
+            run(first, "resume", selected=[a])
+            run(first, "prepare", selected=[a])
             self.assertEqual(calls, [])
             for ip, handle, cert in [(first, a, "relay.example.org"), (second, b, "192.0.2.1")]:
                 run(ip, "join", selected=[handle], code="A" * 24)
@@ -86,6 +90,16 @@ class AddressTests(unittest.TestCase):
             self.assertNotEqual(calls[0][2], calls[4][2])
             run(first, "join", selected=[a])
             self.assertEqual(calls[8:], [(first, op, calls[0][2]) for op in ("poll", "ack", "verify")])
+            self.assertEqual(upload.call_count, 2)
+            # No new application or upload during an automatic recovery.
+            def active_reply(*args):
+                data = json.loads(reply(*args))
+                if data.get("state") == "approved":
+                    return json.dumps(dict(id=device["id"], state="active"))
+                return json.dumps(data)
+            with patch.object(join, "https", active_reply):
+                run(first, "resume", selected=[a])
+            self.assertEqual(calls[-2:], [(first, op, calls[0][2]) for op in ("poll","verify")])
             self.assertEqual(upload.call_count, 2)
 
 

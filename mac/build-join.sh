@@ -47,11 +47,11 @@ ditto "$tmp/dist/JoinAgent" "$app/Contents/Resources/JoinAgent"
 import sys,plistlib
 from pathlib import Path
 info=dict(CFBundleName="Fleet Join", CFBundleIdentifier="local.fleet.usb-join",CFBundleExecutable="FleetJoin",
-          CFBundlePackageType="APPL", CFBundleIconFile="Fleet",CFBundleVersion="3",CFBundleShortVersionString="1.2",
+          CFBundlePackageType="APPL", CFBundleIconFile="Fleet",CFBundleVersion="4",CFBundleShortVersionString="1.3",
           LSMinimumSystemVersion="13.0", NSHighResolutionCapable=True)
 (Path(sys.argv[1])/"Contents/Info.plist").write_bytes(plistlib.dumps(info))
 PY
-swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$tmp/modules" mac/FleetJoin.swift -o "$app/Contents/MacOS/FleetJoin"
+swiftc -parse-as-library -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$tmp/modules" mac/FleetJoin.swift mac/JoinGuide.swift -o "$app/Contents/MacOS/FleetJoin"
 mkdir -p "$tmp/Fleet.iconset"
 swiftc -module-cache-path "$tmp/modules" mac/Icon.swift -o "$tmp/icon"
 "$tmp/icon" "$tmp/Fleet.iconset"
@@ -60,4 +60,4 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 ln -sfn /Applications "$out/image/Applications"
 cp mac/Join-Help.txt "$out/image/使用说明.txt"
-hdiutil create -ov -quiet -srcfolder "$out/image" -volname "Fleet Join 1.2" -format UDZO "$out/Fleet-Join-1.2-$(uname -m).dmg"
+hdiutil create -ov -quiet -srcfolder "$out/image" -volname "Fleet Join 1.3" -format UDZO "$out/Fleet-Join-1.3-$(uname -m).dmg"

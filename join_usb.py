@@ -115,13 +115,89 @@ def image_dir(download):
     return folder
 
 
-async def activate(ld, d, download, note):
+async def prerequisites(ld):
     from pymobiledevice3.services.mobile_image_mounter import DeveloperDiskImageMounter
-    require(await ld.get_developer_mode_status(), "请在 iPhone 开启开发者模式并解锁")
+    dev = bool(await ld.get_developer_mode_status())
     async with InstallationProxyService(ld) as ip:
-        require(usb.APP in await ip.get_apps(bundle_identifiers=[usb.APP]), "请先在手机安装 AScript")
-    async with DeveloperDiskImageMounter(ld) as m:
-        mounted = await m.is_image_mounted("Developer")
+        installed = usb.APP in await ip.get_apps(bundle_identifiers=[usb.APP])
+    mounted = False
+    if dev:
+        async with DeveloperDiskImageMounter(ld) as m:
+            mounted = await m.is_image_mounted("Developer")
+    return dev, installed, mounted
+
+
+async def inspect_phone(key, d, site):
+    """Local checks only. Do not pair, launch, mount, download or submit."""
+    path = ROOT / (key + ".json")
+    record = json.loads(path.read_text()) if site and path.is_file() else {}
+    result = dict(handle=key[:12], checks=["usb"], detail="请解锁并确认信任这台 Mac", guide=1,
+                  enrolled=bool(record), installed=bool(record.get("installed")),
+                  request=record.get("id", ""), blocked=False)
+    checks = result["checks"]
+    async with await usb.connect(d) as ld:
+        if not ld.paired or ld.udid != d.serial:
+            return result
+        checks.append("trust")
+        try:
+            model, version = usb.identify(ld, d)
+        except Stop as exc:
+            return dict(result, blocked=True, detail=str(exc))
+        checks.append("ios")
+        result["version"] = version
+        if record and record.get("version") != version:
+            return dict(result, blocked=True, detail="系统版本已变化，请联系管理员", guide=5)
+        dev, installed, mounted = await prerequisites(ld)
+        if dev:
+            checks.append("developer")
+        if mounted:
+            checks.append("image")
+        if not installed:
+            return dict(result, guide=0, detail="需先安装并信任 AScript")
+        checks.append("app")
+        if not dev:
+            return dict(result, guide=2, detail="请开启开发者模式并确认重启")
+        try:
+            s = await usb.probe(d)
+        except Stop:
+            return dict(result, guide=3, detail="设备服务拒绝访问，请检查 AScript 授权")
+        if s and s["app"]["package"] == usb.APP:
+            checks.append("service")
+            if s["run_mode"]["code"] == "agent" and s["automation"]["ready"] is True:
+                checks.append("agent")
+            if s["runtime"]["is_script_running"]:
+                name = (s["runtime"].get("current_script") or {}).get("name")
+                if not name or record.get("project") != name:
+                    return dict(result, blocked=True, guide=5, detail="已有其他工程运行，已保护原连接，勿重复接入")
+        if not mounted:
+            return dict(result, guide=3, detail="激活时将准备开发者镜像")
+        if "agent" not in checks:
+            return dict(result, guide=3, detail="激活时将打开 AScript，请确认设备服务与 Agent")
+        return dict(result, guide=4, detail="准备就绪 · " + ("可恢复" if record.get("installed") else
+                    "可继续申请" if record else "等待接入"))
+
+
+async def selected_connection(d, note, manual):
+    if not manual:
+        return await usb.wait_for_unlock(d, note)
+    from pymobiledevice3.lockdown import create_using_usbmux
+    from pymobiledevice3.exceptions import PasswordRequiredError
+    note("请解锁手机，如出现信任提示，请机主在手机上确认")
+    for _ in range(30):
+        try:
+            return await create_using_usbmux(serial=d.serial, usbmux_address=usb.MUX,
+                                               autopair=True, pair_timeout=60)
+        except PasswordRequiredError:
+            await asyncio.sleep(2)
+        except Exception as exc:
+            raise Stop("未取得 USB 信任，请解锁并在 Finder 和手机上确认") from exc
+    raise Stop("等待解锁超时，请重新检测")
+
+
+async def activate(ld, d, download, note):
+    dev, installed, mounted = await prerequisites(ld)
+    require(installed, "请先安装并信任 AScript，再重新检测")
+    require(dev, "请在 iPhone 开启开发者模式并解锁")
     if not mounted:
         note("正在准备 iOS 16.7 开发者镜像")
         folder = await asyncio.to_thread(image_dir, download)
@@ -190,14 +266,25 @@ async def process(key, d, site, args):
                 record.get("id", result["id"]) == result["id"], "设备编号不匹配")
         return result
 
-    note("核对 USB 信任与系统版本")
-    async with await usb.wait_for_unlock(d, note) as ld:
+    op = args["op"]
+    if op == "resume":
+        require(record.get("installed") and record.get("project") and record.get("proof"),
+                "只可自动恢复本机已登记的设备")
+    async with await selected_connection(d, note, op != "resume") as ld:
         model, version = usb.identify(ld, d)
+        if op == "prepare":
+            await activate(ld, d, args.get("download") is True, note)
+            note("Agent 已就绪 · 仅本机激活，未申请或改写工程")
+            return
         if record:
             require(record["version"] == version, "系统已升级，请联系管理员")
         else:
             code = re.sub(r"[\s-]", "", args.get("code", "")).upper()
             require(re.fullmatch("[0-9A-F]{24}", code), "新设备需要有效邀请码")
+            note("先检查并激活 Agent，尚未提交申请")
+            current = await activate(ld, d, args.get("download") is True, note)
+            require(current["runtime"]["is_script_running"] is False,
+                    "已有工程运行，未消耗邀请码，请勿重复接入")
             result = await call("apply", code=code, tag=key, ios=version, model=model)
             record.update(id=result["id"], proof=proof, version=version)
             save(path, record)
@@ -212,6 +299,7 @@ async def process(key, d, site, args):
             path.unlink(missing_ok=True)
             raise Stop("申请已拒绝、撤销或过期，请联系管理员后重新登记")
         require(state in ("approved", "active"), "等待审核或管理员解锁，请稍后继续")
+        require(op != "resume" or state == "active", "自动恢复仅适用于已完成审核与写入的设备")
         note("已获批准，检查 AScript")
         s = await activate(ld, d, args.get("download") is True, note)
         if state == "approved":
@@ -236,7 +324,8 @@ async def process(key, d, site, args):
     for _ in range(6):
         state = (await call("verify"))["state"]
         if state == "online":
-            note("已收到真机回执 · 可拔线")
+            emit(handle=key[:12], detail="已收到真机回执 · 可拔线", request=record["id"],
+                 online=True, enrolled=True, installed=True)
             return
         require(state != "locked", "工程已运行，请管理员登录云控台验证")
         await asyncio.sleep(6)
@@ -260,9 +349,23 @@ async def run():
                     "缺少证书")
             emit(done=True)
             return
-        site = parse_site(args)
-        phones = {site_key(site, k): d
+        op = args.get("op")
+        local = op in ("inspect", "prepare") and not args.get("address")
+        site = None if local else parse_site(args)
+        phones = {(site_key(site, k) if site else hashlib.sha256(("local|" + k).encode()).hexdigest()): d
                   for k, d in (await usb.devices()).items()}
+        require(len({k[:12] for k in phones}) == len(phones), "设备摘要冲突，请分开连接")
+        if op == "inspect":
+            async def inspect_one(k, d):
+                try:
+                    return await asyncio.wait_for(inspect_phone(k, d, site), 15)
+                except Exception:
+                    return dict(handle=k[:12], checks=["usb"], guide=1, blocked=False,
+                                detail="暂时无法读取，请解锁、确认信任后重新检测")
+            for result in await asyncio.gather(*(inspect_one(k,d) for k,d in phones.items())):
+                emit(**result)
+            emit(done=True, count=len(phones))
+            return
         if args.get("op") == "scan":
             for k in phones:
                 emit(handle=k[:12], detail="已登记或申请中" if (ROOT / (k + ".json")).exists() else "尚未登记")
@@ -270,26 +373,27 @@ async def run():
             return
         chosen = args["selected"]
         targets = [(k,d) for k,d in phones.items() if k[:12] in chosen]
-        require(args.get("op") == "join" and args.get("consent") is True and
+        require(op in ("prepare", "join", "resume") and args.get("consent") is True and
                 0 < len(targets) == len(set(chosen)) <= 32, "连接已变化，请重新识别并确认")
-        # Do not send an invite, saved proof or device attributes during capability discovery.
-        try:
-            raw = await asyncio.to_thread(https, site["ip"], site["port"], "/fleet/join", 1024,
-                                          {"op": "info"}, secrets.token_urlsafe(32))
-            require(json.loads(raw) == {"protocol": "fleet-join/1.2"},
-                    "请管理员升级 Fleet 接入服务")
-        except ssl.SSLCertVerificationError:
-            raise Stop("服务端证书校验失败，请核对 IP 和端口") from None
-        except (OSError, http.client.HTTPException, ValueError, Stop):
-            raise Stop("无法确认 Fleet 接入服务，请核对地址或联系管理员升级") from None
+        if op != "prepare":
+            # Do not send an invite, saved proof or device attributes during capability discovery.
+            try:
+                raw = await asyncio.to_thread(https, site["ip"], site["port"], "/fleet/join", 1024,
+                                              {"op": "info"}, secrets.token_urlsafe(32))
+                require(json.loads(raw) == {"protocol": "fleet-join/1.2"},
+                        "请管理员升级 Fleet 接入服务")
+            except ssl.SSLCertVerificationError:
+                raise Stop("服务端证书校验失败，请核对 IP 和端口") from None
+            except (OSError, http.client.HTTPException, ValueError, Stop):
+                raise Stop("无法确认 Fleet 接入服务，请核对地址或联系管理员升级") from None
 
         async def handle(k, d):
             try:
                 await process(k, d, site, args)
             except Stop as ex:
-                emit(handle=k[:12], detail=str(ex))
+                emit(handle=k[:12], detail=str(ex), failed=True)
             except Exception as ex:
-                emit(handle=k[:12], detail="请检查连接和授权 · " + type(ex).__name__)
+                emit(handle=k[:12], detail="请检查连接和授权 · " + type(ex).__name__, failed=True)
         await asyncio.gather(*(handle(*x) for x in targets))
         emit(done=True, count=len(targets))
 

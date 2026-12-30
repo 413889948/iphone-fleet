@@ -74,3 +74,5 @@
 !/mac/Join-Help.txt
 !/mac/build-join.sh
 !/test_join_address.py
+!/mac/JoinGuide.swift
+!/test_join_guide.py
