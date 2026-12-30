@@ -42,6 +42,7 @@ async def test(folder):
             return post(dict(op=op, **params), guests[index], expected, "/join")
 
         guests = [{"Authorization": "Join "+secrets.token_urlsafe(32)} for _ in range(4)]
+        assert await join(0, "info") == {"protocol": "fleet-join/1.2"}
         await post({}, guests[0], 401)
         row = await post(dict(op="create",count=2,minutes=30))
         code = row["code"].replace("-","")
@@ -51,17 +52,19 @@ async def test(folder):
         second = await join(1,"apply",tag="b"*64,**params)
         await join(2,"apply",409,tag="c"*64,**params)
         await join(2,"poll",401)
-        assert "device" not in await join(0,"poll")
+        assert {"device", "cert_host"}.isdisjoint(await join(0,"poll"))
         assert "code" not in await post({})
         dev = first["id"]
         await post(dict(op="approve",id=dev))
         await post(dict(op="reject",id=second["id"]))
         assert (await join(1,"poll"))["state"] == "denied"
-        ticket = (await join(0,"poll"))["device"]
+        with patch.object(iv, "CERT_HOST", "relay.example.org"):
+            ticket = (await join(0,"poll"))["device"]
+            assert ticket["cert_host"] == "relay.example.org"
         assert ticket["id"] == dev and "admin" not in ticket
         await join(0,"tap",403)
         await join(0,"ack")
-        assert "device" not in await join(0,"poll")
+        assert {"device", "cert_host"}.isdisjoint(await join(0,"poll"))
         with patch("client.scoped_command",return_value={"version":"16.7","locked":False}) as call:
             assert (await join(0,"verify",device="first"))["state"] == "online"
             assert call.call_args.args[2] == dev

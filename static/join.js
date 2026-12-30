@@ -71,7 +71,9 @@ if (cloud) {
   openJoin.onclick = $('#add').onclick = () => {
     dialog.classList.add('joins');
     modal('设备接入', `<section id="joinPane">
-      <p>将接入版安装包和邀请码私下发给朋友。每台手机单独审核，请先核对申请编号和机主同意。</p>
+      <div class="jRow"><div>服务器地址 <strong id="jAddress"></strong></div>
+        <button id="jAddressCopy" class="outline">复制地址</button></div>
+      <p>将服务器地址和邀请码私下发给朋友。邀请码只用于申请接入，不能登录或控制设备。请核对机主同意和申请编号后逐台审核。</p>
       <div class="jSettings">
         <label>可申请台数<input id="jCount" type="number" min="1" max="32" value="1"></label>
         <label>有效期<select id="jTTL"><option value="30">30 分钟</option><option value="120">2 小时</option><option value="1440">24 小时</option></select></label>
@@ -84,6 +86,12 @@ if (cloud) {
       <h3>邀请记录</h3><div id="jInvites"></div>
       <p>停用邀请码会拒绝待审申请。已批准设备请单独撤销。审核后请保持登录，朋友需在 30 分钟内完成写入。</p>
       </section>`);
+    const address = location.hostname + ':' + (location.port || '443');
+    $('#jAddress').textContent = address;
+    $('#jAddressCopy').onclick = async () => {
+      try { await navigator.clipboard.writeText(address); toast('服务器地址已复制'); }
+      catch { toast('请选中服务器地址手动复制'); }
+    };
     $('#jCreate').onclick = () => {
       const count = Number($('#jCount').value);
       if (!Number.isInteger(count) || count<1 || count>32) return toast('请填写 1 至 32 台');

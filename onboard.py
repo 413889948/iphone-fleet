@@ -9,7 +9,7 @@ PROJECT = Path(__file__).resolve().parent
 ROOT = Path.home() / ".config/iphone-cloud"
 sys.path.insert(0, str(PROJECT))
 import client, enroll
-from site_config import IP as SERVER
+from site_config import IP as SERVER, ORIGIN
 
 
 def require(ok, reason):
@@ -193,7 +193,7 @@ def verify(d):
     )
     import requests
 
-    base = "https://" + SERVER + ":18868"
+    base = ORIGIN
     with requests.Session() as session:
         session.trust_env = False
         url = base + "/fleet/"

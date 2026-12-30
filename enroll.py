@@ -1,4 +1,4 @@
-from site_config import CERT_HOST
+from site_config import CERT_HOST, PORT
 import sys, json, ipaddress, re, http.client, urllib.parse, secrets
 from pathlib import Path
 from client import config
@@ -60,7 +60,7 @@ if __name__ == "__main__":
         raise ValueError()
     project = "CodexCloud_" + secrets.token_hex(4)
     device = dict(
-        name=name, ip=c["ip"], public_cert=True, cert_host=CERT_HOST, **c["devices"][name]
+        name=name, ip=c["ip"], port=PORT, public_cert=True, cert_host=CERT_HOST, **c["devices"][name]
     )
     content = source + "\nDEVICE=" + repr(device) + "\n" + Path("phone.py").read_text()
     compile(content, "__init__.py", "exec")

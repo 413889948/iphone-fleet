@@ -29,21 +29,37 @@ MIRROR = "/doronz88/DeveloperDiskImage/main/DeveloperDiskImages/16.7/"
 
 
 def parse_site(args):
-    raw = args.get("ip")
+    value = args.get("address")
+    require(isinstance(value, str), "请输入 IPv4 地址和端口")
+    raw, _, port = value.strip().partition(":")
+    require(re.fullmatch("[1-9][0-9]{0,4}", port) and int(port) <= 65535,
+            "端口应为 1 至 65535 的整数")
     try:
-        ip = ipaddress.IPv4Address(raw.strip() if isinstance(raw, str) else "")
+        ip = ipaddress.IPv4Address(raw)
     except ValueError:
         raise Stop("请输入有效的服务端 IPv4 地址") from None
     require(0 < ip.packed[0] < 224, "请输入有效的服务端 IPv4 地址")
-    host = args.get("cert_host", "")
+    return dict(ip=str(ip), port=int(port))
+
+
+def site_key(site, fingerprint):
+    # Preserve the original enrollment namespace only for the legacy port.
+    prefix = site["ip"] if site["port"] == 18868 else f'{site["ip"]}:{site["port"]}|'
+    return hashlib.sha256((prefix + fingerprint).encode()).hexdigest()
+
+
+def certificate_name(site, grant):
+    host = grant.get("cert_host")
+    if host == site["ip"]:
+        return host
     require(isinstance(host, str), "证书域名无效")
     host = host.strip().lower()
-    if host:
-        labels = host.split(".")
-        require(1 < len(labels) and len(host) <= 253 and not labels[-1].isdigit() and
+    require(host, "缺少备用证书名称，请管理员升级接入服务")
+    labels = host.split(".")
+    require(1 < len(labels) and len(host) <= 253 and not labels[-1].isdigit() and
                 all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
-                    for label in labels), "证书域名无效，请只填写域名或留空")
-    return dict(ip=str(ip), cert_host=host or str(ip))
+                    for label in labels), "服务端证书域名无效，请联系管理员")
+    return host
 
 
 def emit(**obj):
@@ -151,7 +167,7 @@ def upload(sock, project, content):
 def render(site, grant):
     project = grant["project"]
     require(usb.PROJECT.fullmatch(project), "工程名无效")
-    data = dict(ip=site["ip"], cert_host=site["cert_host"], public_cert=True, name=grant["id"],
+    data = dict(**site, cert_host=certificate_name(site, grant), public_cert=True, name=grant["id"],
                 token=grant["token"], key=grant["key"])
     text = (BASE / "template.txt").read_text().replace("# DEVICE_CONFIG", "DEVICE=" + repr(data))
     compile(text, "__init__.py", "exec")
@@ -167,7 +183,7 @@ async def process(key, d, site, args):
         emit(handle=key[:12], detail=message, request=record.get("id", ""))
 
     async def call(op, **kwargs):
-        raw = await asyncio.to_thread(https, site["ip"], 18868, "/fleet/join", 8192,
+        raw = await asyncio.to_thread(https, site["ip"], site["port"], "/fleet/join", 8192,
                                       dict(op=op, **kwargs), proof)
         result = json.loads(raw)
         require(re.fullmatch("usb-[a-f0-9]{16}", result["id"]) and
@@ -245,7 +261,7 @@ async def run():
             emit(done=True)
             return
         site = parse_site(args)
-        phones = {hashlib.sha256((site["ip"] + k).encode()).hexdigest(): d
+        phones = {site_key(site, k): d
                   for k, d in (await usb.devices()).items()}
         if args.get("op") == "scan":
             for k in phones:
@@ -256,6 +272,17 @@ async def run():
         targets = [(k,d) for k,d in phones.items() if k[:12] in chosen]
         require(args.get("op") == "join" and args.get("consent") is True and
                 0 < len(targets) == len(set(chosen)) <= 32, "连接已变化，请重新识别并确认")
+        # Do not send an invite, saved proof or device attributes during capability discovery.
+        try:
+            raw = await asyncio.to_thread(https, site["ip"], site["port"], "/fleet/join", 1024,
+                                          {"op": "info"}, secrets.token_urlsafe(32))
+            require(json.loads(raw) == {"protocol": "fleet-join/1.2"},
+                    "请管理员升级 Fleet 接入服务")
+        except ssl.SSLCertVerificationError:
+            raise Stop("服务端证书校验失败，请核对 IP 和端口") from None
+        except (OSError, http.client.HTTPException, ValueError, Stop):
+            raise Stop("无法确认 Fleet 接入服务，请核对地址或联系管理员升级") from None
+
         async def handle(k, d):
             try:
                 await process(k, d, site, args)

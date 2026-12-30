@@ -9,7 +9,10 @@ IP = str(ipaddress.IPv4Address(settings.get("ip", "192.0.2.10")))
 CERT_HOST = settings.get("cert_host", IP)
 if not re.fullmatch(r"[A-Za-z0-9.-]+", CERT_HOST):
     raise ValueError("cert_host")
-ORIGIN = "https://" + IP + ":18868"
+PORT = settings.get("port", 18868)
+if type(PORT) is not int or not 1 <= PORT <= 65535:
+    raise ValueError("port")
+ORIGIN = "https://" + IP + ("" if PORT == 443 else f":{PORT}")
 BIND = str(ipaddress.IPv4Address(settings.get("bind", "127.0.0.1")))
 if not ipaddress.ip_address(BIND).is_private or BIND == "0.0.0.0":
     raise ValueError("only private proxy address")

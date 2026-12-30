@@ -11,6 +11,7 @@ from aiohttp import web, ClientSession, ClientTimeout
 from cryptography.fernet import Fernet
 import client
 import web_access as auth
+from site_config import CERT_HOST
 
 REGISTRY = "http://127.0.0.1:19096/internal/enroll"
 
@@ -160,6 +161,8 @@ def register(app, db, locks, jobs):
         a = await r.json()
         now = int(time.time())
         op = a["op"]
+        if op == "info":
+            return web.json_response({"protocol": "fleet-join/1.2"})
         async with gate:
             if op == "apply":
                 while attempts and attempts[0] <= now-60:
@@ -202,7 +205,7 @@ def register(app, db, locks, jobs):
                         data = json.loads(client.grant_cipher(auth.config()).decrypt(row["box"]))
                         if data["id"] != dev:
                             raise ValueError()
-                        result["device"] = data
+                        result["device"] = dict(data, cert_host=CERT_HOST)
                 return web.json_response(result)
             if op == "ack" and state == "approved" and row["deadline"] > now:
                 with db:

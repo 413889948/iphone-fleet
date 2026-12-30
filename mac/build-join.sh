@@ -47,7 +47,7 @@ ditto "$tmp/dist/JoinAgent" "$app/Contents/Resources/JoinAgent"
 import sys,plistlib
 from pathlib import Path
 info=dict(CFBundleName="Fleet Join", CFBundleIdentifier="local.fleet.usb-join",CFBundleExecutable="FleetJoin",
-          CFBundlePackageType="APPL", CFBundleIconFile="Fleet",CFBundleVersion="2",CFBundleShortVersionString="1.1",
+          CFBundlePackageType="APPL", CFBundleIconFile="Fleet",CFBundleVersion="3",CFBundleShortVersionString="1.2",
           LSMinimumSystemVersion="13.0", NSHighResolutionCapable=True)
 (Path(sys.argv[1])/"Contents/Info.plist").write_bytes(plistlib.dumps(info))
 PY
@@ -60,4 +60,4 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 ln -sfn /Applications "$out/image/Applications"
 cp mac/Join-Help.txt "$out/image/使用说明.txt"
-hdiutil create -ov -quiet -srcfolder "$out/image" -volname "Fleet Join 1.1" -format UDZO "$out/Fleet-Join-1.1-$(uname -m).dmg"
+hdiutil create -ov -quiet -srcfolder "$out/image" -volname "Fleet Join 1.2" -format UDZO "$out/Fleet-Join-1.2-$(uname -m).dmg"

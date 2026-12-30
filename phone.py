@@ -5,6 +5,10 @@ import io, collections
 _geometry = None
 
 
+def fleet_socket(config, route):
+    return "wss://" + config["ip"] + ":" + str(config.get("port", 18868)) + "/fleet/" + route
+
+
 def remember(im):
     global _geometry
     _geometry = (time.monotonic(), im.size)
@@ -40,7 +44,7 @@ async def sendfeed(code):
     ctx = ssl.create_default_context(cafile=certifi.where())
     try:
         async with websockets.connect(
-            "wss://" + DEVICE["ip"] + ":18868/fleet/feed",
+            fleet_socket(DEVICE, "feed"),
             extra_headers={"Authorization": "Bearer " + code},
             ssl=ctx,
             compression=None,
@@ -303,7 +307,7 @@ async def stream(c, recent):
     ctx = ssl.create_default_context(cafile=certifi.where())
     headers = {"Authorization": "Bearer " + c["token"], "X-Device": c["name"]}
     async with websockets.connect(
-        "wss://" + c["ip"] + ":18868/fleet/device-ws",
+        fleet_socket(c, "device-ws"),
         extra_headers=headers,
         ssl=ctx,
         compression=None,
