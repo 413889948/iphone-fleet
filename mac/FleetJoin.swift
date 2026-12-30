@@ -20,20 +20,67 @@ final class Join: ObservableObject {
     @Published var accepted = false
     @Published var download = false
     @Published var busy = false
-    @Published var message = ""
+    @Published var message = "请输入服务端 IP，然后点击「识别设备」。"
     var task: Process?
-    var server: String {
-        guard let url = Bundle.main.url(forResource: "endpoint", withExtension: "json"),
-              let bytes = try? Data(contentsOf: url),
-              let site = try? JSONDecoder().decode([String:String].self, from: bytes)
-        else { return "配置缺失" }
-        return site["ip"] ?? ""
+    private static let preference = "lastJoinSite"
+    @Published var server: String {
+        didSet {
+            if server != oldValue {
+                certificate = ""
+                resetSelection()
+            }
+        }
+    }
+    @Published var certificate: String {
+        didSet { if certificate != oldValue { resetSelection() } }
+    }
+    init() {
+        let saved = UserDefaults.standard.dictionary(forKey: Self.preference)
+        server = saved?["ip"] as? String ?? ""
+        certificate = saved?["cert_host"] as? String ?? ""
+    }
+    private func resetSelection() {
+        UserDefaults.standard.removeObject(forKey: Self.preference)
+        phones.removeAll()
+        code = ""
+        accepted = false
+        message = "请核对服务器地址，然后点击「识别设备」。"
+    }
+    var ip: String { server.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var host: String { certificate.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    var validIP: Bool {
+        let parts = ip.components(separatedBy: ".")
+        guard parts.count == 4, let first = UInt8(parts[0]), (1...223).contains(first) else { return false }
+        return parts.allSatisfy { part in
+            guard let value = UInt8(part) else { return false }
+            return String(value) == part
+        }
+    }
+    var validHost: Bool {
+        if host.isEmpty { return true }
+        let labels = host.components(separatedBy: ".")
+        guard labels.count > 1, host.count <= 253, let last = labels.last,
+              !last.allSatisfy({ $0.isNumber }) else { return false }
+        return labels.allSatisfy {
+            $0.range(of: #"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"#, options: .regularExpression) != nil
+        }
+    }
+    var canScan: Bool { !busy && validIP && validHost }
+    var hint: String {
+        if !ip.isEmpty && !validIP { return "请填写完整的 IPv4 地址，不含协议、端口或路径。" }
+        if !validHost { return "证书域名格式有误，请检查高级设置。" }
+        return message
     }
     func start(scan: Bool) {
-        guard !busy else { return }
-        if scan { phones.removeAll(); accepted = false }
+        guard canScan else { return }
+        if scan {
+            phones.removeAll()
+            accepted = false
+            UserDefaults.standard.set(["ip":ip, "cert_host":host], forKey:Self.preference)
+        }
         let ids = phones.filter { $0.chosen }.map { $0.id }
         let payload: [String:Any] = ["op":scan ? "scan" : "join", "consent":accepted,
+            "ip":ip, "cert_host":host,
             "code":scan ? "" : code, "selected":ids, "download":download]
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return }
         data.append(10)
@@ -52,6 +99,7 @@ final class Join: ObservableObject {
         try? input.fileHandleForWriting.close()
         DispatchQueue.global(qos: .userInitiated).async {
             var buffer = Data()
+            var reportedError = false
             while true {
                 let chunk = output.fileHandleForReading.availableData
                 if chunk.isEmpty { break }
@@ -61,6 +109,7 @@ final class Join: ObservableObject {
                     let event = try? JSONDecoder().decode(Event.self, from: line)
                     buffer.removeSubrange(...end)
                     guard let event = event else { continue }
+                    if event.error != nil { reportedError = true }
                     DispatchQueue.main.async {
                         if let error = event.error { self.message = error }
                         if let id = event.handle, let text = event.detail {
@@ -81,8 +130,9 @@ final class Join: ObservableObject {
                 }
             }
             worker.waitUntilExit()
+            let failed = worker.terminationStatus != 0 && !reportedError
             DispatchQueue.main.async {
-                if worker.terminationStatus != 0 { self.message = "服务未完成，请检查设备和网络后重新识别。" }
+                if failed { self.message = "服务未完成，请检查设备和网络后重新识别。" }
                 self.busy = false
                 self.task = nil
             }
@@ -92,6 +142,30 @@ final class Join: ObservableObject {
 
 struct JoinView: View {
     @StateObject private var model = Join()
+    @State private var advanced = false
+    private var addressPanel: some View {
+        VStack(alignment:.leading, spacing:10) {
+            HStack {
+                Text("服务端 IP").font(.headline).frame(width:76,alignment:.leading)
+                TextField("请输入服务器 IPv4 地址", text:$model.server)
+                    .accessibilityLabel("服务端 IP")
+                    .onSubmit { model.start(scan:true) }
+                Button("识别设备") { model.start(scan:true) }.disabled(!model.canScan)
+            }
+            DisclosureGroup("高级设置" + (!advanced && !model.host.isEmpty ? " · 已指定证书域名" : ""), isExpanded:$advanced) {
+                HStack {
+                    Text("443 证书域名")
+                    TextField("可选，留空时用服务端 IP 验证", text:$model.certificate)
+                        .accessibilityLabel("443 证书域名")
+                        .onSubmit { model.start(scan:true) }
+                }.padding(.top,4)
+            }.foregroundStyle(.secondary)
+            HStack {
+                Text("邀请码").font(.headline).frame(width:76,alignment:.leading)
+                SecureField("首次申请填写，恢复时留空",text:$model.code)
+            }
+        }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(model.busy)
+    }
     private var listPanel: some View {
             ScrollView {
                 VStack(spacing:8) {
@@ -128,17 +202,12 @@ struct JoinView: View {
                                 in: RoundedRectangle(cornerRadius:13))
                 VStack(alignment:.leading,spacing:4) {
                     Text("Fleet Join").font(.title.bold())
-                    Text("设备接入助手   ·   服务端  " + model.server).foregroundStyle(.secondary)
+                    Text("设备接入助手   ·   1.1").foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("重新识别") { model.start(scan:true) }.disabled(model.busy)
             }
             Divider()
-            HStack {
-                Text("邀请码").font(.headline)
-                SecureField("首次申请填写，恢复时留空",text:$model.code).textFieldStyle(.roundedBorder)
-                    .controlSize(.large).disabled(model.busy)
-            }
+            addressPanel
             HStack {
                 Text("USB 设备  ·  \(model.phones.count)").font(.headline)
                 Spacer()
@@ -148,7 +217,7 @@ struct JoinView: View {
                 }.buttonStyle(.link).disabled(model.busy || model.phones.isEmpty)
             }
             listPanel
-            Text(model.message).font(.callout).foregroundStyle(.secondary)
+            Text(model.hint).font(.callout).foregroundColor((!model.ip.isEmpty && !model.validIP) || !model.validHost ? .orange : .secondary)
             Divider()
             Toggle("缺少镜像时允许从 GitHub 下载 iOS 16.7 开发者镜像并校验",isOn:$model.download)
             Toggle("我已获得机主同意，允许云端管理员和其授权的 AI 查看并操作所选手机。",isOn:$model.accepted)
@@ -159,10 +228,10 @@ struct JoinView: View {
                 Spacer()
                 Button("申请接入或恢复所选设备") { model.start(scan:false) }
                     .controlSize(.large).buttonStyle(.borderedProminent)
-                    .disabled(model.busy || !model.accepted || !model.phones.contains(where:{$0.chosen}))
+                    .disabled(!model.canScan || !model.accepted || !model.phones.contains(where:{$0.chosen}))
             }
-        }.padding(24).frame(minWidth:600,minHeight:570)
-        .onAppear { model.start(scan:true) }
+        }.padding(24).frame(minWidth:600,minHeight:650)
+        .onAppear { if model.canScan { model.start(scan:true) } }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
             if let t=model.task, t.isRunning { t.terminate() }
         }
@@ -175,7 +244,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
 struct FleetJoin: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
     var body: some Scene {
-        Window("Fleet 设备接入",id:"join") { JoinView() }
-            .defaultSize(width:650,height:620).windowResizability(.contentMinSize)
+        Window("Fleet 设备接入 1.1",id:"join") { JoinView() }
+            .defaultSize(width:650,height:710).windowResizability(.contentMinSize)
     }
 }

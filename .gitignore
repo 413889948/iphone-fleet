@@ -73,3 +73,4 @@
 !/mac/JoinAgent.spec
 !/mac/Join-Help.txt
 !/mac/build-join.sh
+!/test_join_address.py

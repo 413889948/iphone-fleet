@@ -2,7 +2,7 @@
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 
-datas = [('endpoint.json', '.'), ('template.txt', '.')] + collect_data_files('pymobiledevice3')
+datas = [('template.txt', '.')] + collect_data_files('pymobiledevice3')
 for package in ('pymobiledevice3', 'cryptography', 'pyimg4', 'apple_compress'):
     datas += copy_metadata(package)
 a = Analysis(['join_usb.py'], datas=datas,

@@ -3,6 +3,7 @@ import asyncio
 import fcntl
 import hashlib
 import http.client
+import ipaddress
 import json
 import logging
 import os
@@ -25,6 +26,24 @@ ROOT = Path.home() / "Library/Application Support/Fleet Join"
 HASHES = ["6e4449ff8c751b4432934ade838382c79330b096b865eebabbc1fa42ead9c185",
           "4e82ee8aa75c5ecdd320e075b7d9e4ea2fc1915d0bb776007e8dbc5728ca5d86"]
 MIRROR = "/doronz88/DeveloperDiskImage/main/DeveloperDiskImages/16.7/"
+
+
+def parse_site(args):
+    raw = args.get("ip")
+    try:
+        ip = ipaddress.IPv4Address(raw.strip() if isinstance(raw, str) else "")
+    except ValueError:
+        raise Stop("请输入有效的服务端 IPv4 地址") from None
+    require(0 < ip.packed[0] < 224, "请输入有效的服务端 IPv4 地址")
+    host = args.get("cert_host", "")
+    require(isinstance(host, str), "证书域名无效")
+    host = host.strip().lower()
+    if host:
+        labels = host.split(".")
+        require(1 < len(labels) and len(host) <= 253 and not labels[-1].isdigit() and
+                all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                    for label in labels), "证书域名无效，请只填写域名或留空")
+    return dict(ip=str(ip), cert_host=host or str(ip))
 
 
 def emit(**obj):
@@ -209,7 +228,6 @@ async def process(key, d, site, args):
 
 
 async def run():
-    site = json.loads((BASE / "endpoint.json").read_text())
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (ROOT / ".lock").open("a") as lock:
         try:
@@ -226,6 +244,7 @@ async def run():
                     "缺少证书")
             emit(done=True)
             return
+        site = parse_site(args)
         phones = {hashlib.sha256((site["ip"] + k).encode()).hexdigest(): d
                   for k, d in (await usb.devices()).items()}
         if args.get("op") == "scan":
