@@ -8,6 +8,7 @@
     <link rel="icon" href="./brand.svg" />
     <link rel="stylesheet" href="./app.css" />
     <link rel="stylesheet" href="./transfer.css" />
+    <link rel="stylesheet" href="./join.css" />
   </head>
   <body data-public="%%PUBLIC%%">
     <section id="login" hidden>
@@ -34,7 +35,7 @@
         ><button data-page="log"><i data-i="clock"></i>任务记录</button>
       </nav>
       <div class="top">
-        <span id="connection">连接中</span><button id="connectAI">接入 AI</button
+        <span id="connection">连接中</span><button id="joinFleet" hidden>设备接入</button><button id="connectAI">接入 AI</button
         ><button class="square" hidden id="logout" title="退出登录"><i data-i="exit"></i></button
         ><button class="square" id="guide" aria-label="操作指南"><i data-i="help"></i></button>
       </div>
@@ -222,5 +223,6 @@
     <script src="./connect.js"></script>
     <script src="./native.js"></script>
     <script src="./transfer.js"></script>
+    <script src="./join.js"></script>
   </body>
 </html>

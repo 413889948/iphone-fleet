@@ -3,6 +3,8 @@ Description=iPhone Cloud encrypted relay
 After=network.target
 [Service]
 DynamicUser=yes
+StateDirectory=iphone-cloud
+UMask=0077
 WorkingDirectory=/opt/iphone-cloud
 LoadCredential=relay.json:/opt/iphone-cloud/relay.json
 ExecStart=/opt/iphone-cloud/venv/bin/python -IB /opt/iphone-cloud/relay.py ${CREDENTIALS_DIRECTORY}/relay.json

@@ -1,6 +1,6 @@
 """One authenticated long poll per device. No persistent command queue or media files."""
 
-import asyncio, hashlib, hmac, json, re, sys, time
+import asyncio, hashlib, hmac, json, re, sys, time, sqlite3, os
 from aiohttp import web
 from pathlib import Path
 
@@ -26,8 +26,50 @@ class Device:
         )
 
 
-def create(config):
+def create(config, registry=":memory:"):
     devices = {k: Device(v) for k, v in config["devices"].items()}
+
+    db = sqlite3.connect(registry)
+    db.execute("CREATE TABLE IF NOT EXISTS enrolled(id TEXT PRIMARY KEY, digest TEXT, grant TEXT)")
+    for name, digest in db.execute("SELECT id,digest FROM enrolled"):
+        if name in devices:
+            raise RuntimeError("duplicate Fleet identity")
+        devices[name] = Device(digest)
+
+    async def cleanup(app):
+        db.close()
+
+    async def enroll(r):
+        # Local-only endpoint, deliberately outside all public proxy locations.
+        if r.remote not in ("127.0.0.1", "::1"):
+            raise web.HTTPForbidden()
+        verify(r, config["admin"])
+        a = await r.json()
+        dev = a["device"]
+        if not re.fullmatch("usb-[0-9a-f]{16}", dev) or dev in config["devices"]:
+            raise web.HTTPForbidden()
+        d = devices.get(dev)
+        if a["action"] == "add":
+            digest, grant = a["digest"], a["grant"]
+            if not re.fullmatch("[0-9a-f]{64}", digest) or len(grant) > 2048:
+                raise web.HTTPBadRequest()
+            if d and d.digest != digest:
+                raise web.HTTPConflict()
+            with db:
+                db.execute("INSERT OR IGNORE INTO enrolled VALUES(?,?,?)", (dev, digest, grant))
+            if not d:
+                devices[dev] = Device(digest)
+        elif a["action"] == "remove":
+            with db:
+                db.execute("DELETE FROM enrolled WHERE id=?", (dev,))
+            if d:
+                devices.pop(dev)
+                d.wake.set()
+                if d.ws is not None:
+                    await d.ws.close()
+        else:
+            raise web.HTTPBadRequest()
+        return web.json_response({"ok": True})
 
     def verify(r, digest):
         token = r.headers.get("Authorization", "")
@@ -80,6 +122,11 @@ def create(config):
         else:
             verify(r, config["admin"])
             if op == "list":
+                if device.startswith("usb-"):
+                    row = db.execute("SELECT grant FROM enrolled WHERE id=?", (device,)).fetchone()
+                    if not row:
+                        raise web.HTTPNotFound()
+                    return web.json_response({"grant": row[0]})
                 return web.json_response({k: v.info() for k, v in devices.items()})
             if d is None:
                 raise web.HTTPNotFound()
@@ -155,6 +202,8 @@ def create(config):
             d.job = None
 
     app = web.Application(client_max_size=3 * 1024 * 1024)
+    app.on_cleanup.append(cleanup)
+    app.router.add_post("/internal/enroll", enroll)
     app.router.add_get("/v1/ws", ws_device)
     app.router.add_post("/v1/{op:list|poll|reply|run}", api)
     return app
@@ -162,4 +211,5 @@ def create(config):
 
 if __name__ == "__main__":
     cfg = json.loads(Path(sys.argv[1]).read_text())
-    web.run_app(create(cfg), host="127.0.0.1", port=19096, access_log=None, shutdown_timeout=3)
+    state = Path(os.environ["STATE_DIRECTORY"]) / "enrolled.db" if "STATE_DIRECTORY" in os.environ else ":memory:"
+    web.run_app(create(cfg, state), host="127.0.0.1", port=19096, access_log=None, shutdown_timeout=3)

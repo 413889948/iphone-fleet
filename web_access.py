@@ -50,6 +50,8 @@ async def identity(r):
     except Exception:
         await asyncio.sleep(0.7)
         return web.json_response({"error": "访问密钥不正确"}, status=401)
+    if "load_enrolled" in r.app:
+        r.app["load_enrolled"](unlocked)
     active = unlocked
     token = secrets.token_urlsafe(32)
     if len(sessions) >= 12:

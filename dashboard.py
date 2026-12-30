@@ -169,7 +169,7 @@ async def check(r, handler):
         raise web.HTTPForbidden()
     if (
         r.method == "POST"
-        and r.path not in ("/claim", "/finish", "/connect")
+        and r.path not in ("/claim", "/finish", "/connect", "/join")
         and not (auth.PUBLIC and r.path == "/transfer" and "Origin" not in r.headers)
         and not r.path.startswith("/publish/")
     ):
@@ -222,6 +222,8 @@ async def page(r):
         "transfer.js",
         "transfer.css",
         "connect.js",
+        "join.js",
+        "join.css",
         "native.js",
         "app.css",
         "sprite.svg",
@@ -505,6 +507,9 @@ import pairing, native_link
 
 native = native_link.Native(app, NONCE, HOST, locks, jobs)
 pairing.register(app, db, locks, jobs)
+if auth.PUBLIC:
+    import invitations
+    invitations.register(app, db, locks, jobs)
 app.cleanup_ctx.append(expire)
 app.router.add_get("/control", control)
 app.router.add_get("/device-ws", gateway.device)

@@ -1,11 +1,25 @@
 from pathlib import Path
-import json, secrets
+import json, secrets, hashlib, base64
+from cryptography.fernet import Fernet
 from wire import post, seal, unseal
 from web_access import config, PUBLIC
 
 
+def grant_cipher(cfg):
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(
+        b"fleet/enrolled/v1/" + cfg["admin"].encode()).digest()))
+
+
 def command(op, device="", **args):
-    return scoped_command(config(), op, device, **args)
+    cfg = config()
+    # Only the management client can resolve dynamic IDs. Never expand scoped clients.
+    if not PUBLIC and op != "list" and device.startswith("usb-") and device not in cfg["devices"]:
+        result = post(cfg, device, "list", cfg["admin"])
+        record = json.loads(grant_cipher(cfg).decrypt(result["grant"].encode()))
+        if record["id"] != device:
+            raise RuntimeError("Unexpected device grant")
+        cfg["devices"][device] = {"key": record["key"]}
+    return scoped_command(cfg, op, device, **args)
 
 
 def scoped_command(cfg, op, device, **args):

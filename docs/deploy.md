@@ -98,6 +98,9 @@ python onboard.py verify phone-01
 
 ## 5. 可选组件
 
+- **设备接入版** 请一并部署当前版本的 relay.py、iphone-cloud.service、invitations.py 和控制台。确认中继私有数据库可持久化。见 [Fleet Join](fleet-join.md)。不要反代 /internal/enroll。
+
+
 - **普通 AI 客户端** 直接按 [README](../README.md#把手机接给本地-ai) 从网页授权。无需安装服务器依赖。
 - **管理机全设备 MCP** 在虚拟环境执行 `codex mcp add iphone-cloud -- "$(command -v python)" -B "$PWD/mcp_server.py"`。先用 `codex mcp get iphone-cloud` 查重。此入口可控制全部已配置设备，勿分发控制配置。
 - **管理机网页和规划器** 需要 Mac 上可运行的已登录 Codex。分别运行 `python dashboard.py` 和 `python ai_worker.py`，或核对 `install-local.py` 后执行 `python install-local.py` 注册两个用户 LaunchAgent。保持项目目录和虚拟环境位置不变。前者仅监听 `127.0.0.1:17461`，后者主动接收规划请求。测试时用「检查设备状态」，先看计划再确认。

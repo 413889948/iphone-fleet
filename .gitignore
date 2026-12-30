@@ -66,3 +66,10 @@
 !/mac/FleetUSB.swift
 !/mac/Icon.swift
 !/mac/build.sh
+!/invitations.py
+!/test_invitations.py
+!/join_usb.py
+!/mac/FleetJoin.swift
+!/mac/JoinAgent.spec
+!/mac/Join-Help.txt
+!/mac/build-join.sh
